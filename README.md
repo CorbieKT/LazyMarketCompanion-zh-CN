@@ -127,9 +127,9 @@ dotnet run --project tests\LazyMarketCompanion.UiHarness -c Release -- --game --
 1. 修改 `src/LazyMarketCompanion/` 或 `src/Shared/` 下的源码。
 2. 同步更新版本（当前为 `0.2.8.34`）：
    - `src/LazyMarketCompanion/LazyMarketCompanion.csproj` 的 `Version`、`AssemblyVersion`、`FileVersion`
-   - `src/LazyMarketCompanion/LazyMarketCompanion.json` 的 `AssemblyVersion`
    - `pluginmaster.json` 的 `AssemblyVersion`、`Changelog`、`DownloadLinkInstall`、`DownloadLinkUpdate`
-   - `src/LazyMarketCompanion/CHANGELOG.md` 最新版本块
+   - `src/LazyMarketCompanion/LazyMarketCompanion.json` 的 `Changelog`（包的 `AssemblyVersion` 由 Dalamud SDK 构建时自动注入）
+   - `src/LazyMarketCompanion/CHANGELOG.md`、根目录 `CHANGELOG.md` 的最新版本块
 3. 运行 `.\build.ps1`，确认生成 `dist\LazyMarketCompanion.zip`。
 4. 提交并推送到 `main`。
 5. 在 GitHub 的 **Releases** 新建 tag，例如 `v0.2.8.34-zh-CN`（必须与 `pluginmaster.json` 里的下载链接一致）。
