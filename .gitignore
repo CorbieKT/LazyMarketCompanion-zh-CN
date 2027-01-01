@@ -1,0 +1,11 @@
+.vs/
+.idea/
+bin/
+obj/
+dist/
+lib/
+output/
+*.user
+packages.lock.json
+__pycache__/
+*.png.tmp
