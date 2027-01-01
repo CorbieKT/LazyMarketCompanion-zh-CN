@@ -16,25 +16,25 @@ https://raw.githubusercontent.com/CorbieKT/LazyMarketCompanion-zh-CN/main/plugin
 
 ### 方式一：通过自定义插件仓库
 
-1. 在游戏内打开 `/xlplugins`。
-2. 打开插件安装器的设置，找到“自定义插件仓库 / Custom Plugin Repositories”。
-3. 添加上面的 `pluginmaster.json` 地址并保存。
-4. 回到插件列表，找到 **Lazy Market Companion（自动上架与调价）** 并安装。
-5. 安装后按提示重载插件或重启游戏。
+如果你之前安装过官方原版 **Lazy Market Companion**，请先在 `/xlplugins` 中卸载原版后再安装本仓库的汉化版。原版与汉化版的 `InternalName` 同为 `LazyMarketCompanion`、版本号同为 `0.2.8.33`，只取消启用仍可能保留原版的安装记录；两者不应同时启用。
 
-如果你之前安装过官方原版 **Lazy Market Companion**，请先取消启用或卸载原版。原版与汉化版的 `InternalName` 同为 `LazyMarketCompanion`，不应同时启用。
+1. 在游戏内打开 `/xlplugins`，确认已卸载官方原版。
+2. 打开插件安装器的设置，找到“自定义插件仓库 / Custom Plugin Repositories”（不同 Dalamud 版本译名可能略有不同）。
+3. 添加上面的 `pluginmaster.json` 地址并保存，然后刷新插件列表。
+4. 找到 **Lazy Market Companion（自动上架与调价）** 并安装；安装后按提示重载插件或重启游戏。
+5. 在聊天栏输入 `/lmc` 打开主窗口。
 
 ### 方式二：从 Releases 下载安装包
 
 1. 打开本仓库的 [Releases](https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases)。
 2. 下载 `LazyMarketCompanion.zip`。
-3. 完全退出游戏，把它解压到：
+3. 完全退出游戏，把压缩包里的三个文件解压到：
 
    ```text
    %APPDATA%\XIVLauncherCN\devPlugins\LazyMarketCompanion\
    ```
 
-   确保该文件夹下直接有 `LazyMarketCompanion.dll`、`LazyMarketCompanion.json` 和 `ECommons.dll`。
+   确保该文件夹下直接有 `LazyMarketCompanion.dll`、`LazyMarketCompanion.json` 和 `ECommons.dll`，不要多套一层文件夹。
 4. 启动游戏，在 `/xlplugins` 中启用 **Lazy Market Companion（自动上架与调价）**，然后用 `/lmc` 打开。
 
 ## 已汉化范围
