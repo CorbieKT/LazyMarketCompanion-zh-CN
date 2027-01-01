@@ -53,7 +53,7 @@ public sealed class ChangelogGate : IDisposable
         public bool ExistingInstall { get; init; }
     }
 
-    private const string RepoBlobBase = "https://github.com/dajoey/lalalazy/blob/main/";
+    private const string RepoBlobBase = "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/blob/main/";
 
     private readonly Options _o;
     private readonly ChangelogWindow _window;
