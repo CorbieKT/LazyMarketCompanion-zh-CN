@@ -484,13 +484,21 @@ public sealed class Plugin : IDalamudPlugin
     var hq = target?.IsHq ?? false;
     var onList = Configuration.GetAutoMarketItem(itemId, hq) != null;
     var tradable = !item.IsUntradable && item.ItemSearchCategory.RowId != 0;
+    var isProtected = Configuration.IsAutoMarketProtected(itemId);
 
     args.AddMenuItem(new MenuItem
     {
-      Name = onList ? "自动上架：编辑" : "添加到自动上架",
+      Name = isProtected ? "自动上架：已保护" : onList ? "自动上架：编辑" : "添加到自动上架",
       PrefixChar = 'L',
-      IsEnabled = tradable,
+      IsEnabled = tradable && !isProtected,
       OnClicked = _ => AddAutoMarketFromMenu(itemId, hq),
+    });
+
+    args.AddMenuItem(new MenuItem
+    {
+      Name = isProtected ? "取消自动上架保护" : "加入自动上架保护名单",
+      PrefixChar = 'L',
+      OnClicked = _ => ToggleAutoMarketProtectionFromMenu(itemId, hq),
     });
 
     var hasLimit = Configuration.ItemPriceLimits.Any(limit => limit.ItemId == itemId);
@@ -521,6 +529,34 @@ public sealed class Plugin : IDalamudPlugin
     catch (Exception ex)
     {
       LalaTelemetry.Error("context-menu.auto-market", ex, $"item {itemId} hq={(hq ? 1 : 0)}");
+    }
+  }
+
+  private void ToggleAutoMarketProtectionFromMenu(uint itemId, bool hq)
+  {
+    try
+    {
+      var protectedNow = !Configuration.IsAutoMarketProtected(itemId);
+      var removed = 0;
+      if (protectedNow)
+        removed = Configuration.ProtectAutoMarketItem(itemId);
+      else
+        Configuration.UnprotectAutoMarketItem(itemId);
+      Configuration.Save();
+      ConfigWindow.OpenAutoMarketTab();
+
+      var message = protectedNow
+        ? removed > 0 ? ": 已加入保护名单，并移除了相关的自动上架条目。" : ": 已加入自动上架保护名单。"
+        : ": 已取消自动上架保护，不会自动重新加入清单。";
+      ChatGui.Print(new SeStringBuilder()
+        .AddText("[LMC] ")
+        .AddItemLink(itemId, hq)
+        .AddText(message)
+        .Build());
+    }
+    catch (Exception ex)
+    {
+      LalaTelemetry.Error("context-menu.auto-market-protection", ex, $"item {itemId}");
     }
   }
 

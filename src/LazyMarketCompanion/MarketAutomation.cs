@@ -306,6 +306,8 @@ internal sealed class MarketAutomation : Window, IDisposable
     {
       AutoRetainerIPC.Instance.OnRetainerPostprocessStep += OnArPostprocessStep;
       AutoRetainerIPC.Instance.OnRetainerReadyToPostprocess += OnArReadyToPostprocess;
+      AutoRetainerIPC.Instance.OnCharacterPostprocessStep += OnArCharacterPostprocessStep;
+      AutoRetainerIPC.Instance.OnCharacterReadyToPostprocess += OnArCharacterReadyToPostprocess;
     }
   }
 
@@ -316,6 +318,8 @@ internal sealed class MarketAutomation : Window, IDisposable
     {
       AutoRetainerIPC.Instance.OnRetainerPostprocessStep -= OnArPostprocessStep;
       AutoRetainerIPC.Instance.OnRetainerReadyToPostprocess -= OnArReadyToPostprocess;
+      AutoRetainerIPC.Instance.OnCharacterPostprocessStep -= OnArCharacterPostprocessStep;
+      AutoRetainerIPC.Instance.OnCharacterReadyToPostprocess -= OnArCharacterReadyToPostprocess;
     }
     _chainOpen = false;
     _recovery = null;
@@ -2375,6 +2379,63 @@ internal sealed class MarketAutomation : Window, IDisposable
   // AutoRetainer postprocess session
   // =====================================================================================
 
+  /// <summary>
+  /// AutoRetainer's character-level postprocess only runs in multi-character mode, after the
+  /// character's scheduled retainers are done. Claim it only when bags are genuinely low and both
+  /// the Auto-Market and auto-enroll switches are on. An unreadable bag count never claims.
+  /// </summary>
+  private void OnArCharacterPostprocessStep()
+  {
+    try
+    {
+      var cfg = Plugin.Configuration;
+      var freeKnown = AutoMarketService.TryCountFreeBagSlots(out var freeBags);
+      if (!AutoEnroll.ShouldEnroll(cfg.AutoMarketEnabled, AutoRetainerIPC.IsMultiModeEnabled(),
+            freeKnown ? freeBags : -1, cfg.AutoEnrollBagFreeThreshold))
+        return;
+
+      Svc.Log.Information($"[LMC] AR character step: bags low ({freeBags} free < {cfg.AutoEnrollBagFreeThreshold}), requesting postprocess");
+      AutoRetainerIPC.Instance?.RequestCharacterPostprocess();
+    }
+    catch (Exception ex)
+    {
+      Svc.Log.Warning(ex, "[LMC] AR character postprocess request failed");
+    }
+  }
+
+  /// <summary>
+  /// AutoRetainer is now waiting on this plugin. Add missing marketable bag entries (protection
+  /// and existing entries win), save, and ALWAYS release the AR postprocess in finally.
+  /// </summary>
+  private void OnArCharacterReadyToPostprocess()
+  {
+    try
+    {
+      var cfg = Plugin.Configuration;
+      var freeKnown = AutoMarketService.TryCountFreeBagSlots(out var freeBags);
+      if (!AutoEnroll.ShouldEnroll(cfg.AutoMarketEnabled, AutoRetainerIPC.IsMultiModeEnabled(),
+            freeKnown ? freeBags : -1, cfg.AutoEnrollBagFreeThreshold))
+        return;
+
+      var added = AutoMarketService.EnrollBagMarketableItems();
+      if (added > 0)
+      {
+        cfg.Save();
+        Svc.Log.Information($"[LMC] AR character postprocess: added {added} Auto-Market entries (bags free={freeBags}, threshold={cfg.AutoEnrollBagFreeThreshold})");
+        if (cfg.ShowAutoMarketMessages)
+          Communicator.PrintInfo($"背包空闲格低于 {cfg.AutoEnrollBagFreeThreshold}，已自动将 {added} 个可上架物品条目加入自动上架清单。");
+      }
+    }
+    catch (Exception ex)
+    {
+      Svc.Log.Error(ex, "[LMC] AR character postprocess auto-enroll failed");
+    }
+    finally
+    {
+      AutoRetainerIPC.Instance?.FinishCharacterPostprocess();
+    }
+  }
+
   private void OnArPostprocessStep(string retainer)
   {
     if (!Plugin.Configuration.AutoMarketDuringAutoRetainer || !Plugin.Configuration.AutoMarketEnabled)
@@ -2390,7 +2451,7 @@ internal sealed class MarketAutomation : Window, IDisposable
       Svc.Log.Debug($"[LMC] AR step: retainer '{retainer}' not enabled, not claiming");
       return;
     }
-    if (Plugin.Configuration.AutoMarketItems.Count == 0)
+    if (!Plugin.Configuration.AutoMarketItems.Any(x => x.Enabled && !Plugin.Configuration.IsAutoMarketProtected(x.ItemId)))
       return;
 
     Svc.Log.Information($"[LMC] AR step: claiming postprocess for {retainer}");

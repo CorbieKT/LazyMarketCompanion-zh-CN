@@ -111,7 +111,7 @@ internal static unsafe class AutoMarketService
     var config = Plugin.Configuration;
     var items = Svc.Data.GetExcelSheet<Item>();
     var rules = new List<ItemRule>();
-    foreach (var entry in config.AutoMarketItems.Where(x => x.Enabled))
+    foreach (var entry in config.AutoMarketItems.Where(x => x.Enabled && !config.IsAutoMarketProtected(x.ItemId)))
     {
       if (!items.TryGetRow(entry.ItemId, out var row))
         continue;
@@ -1073,21 +1073,47 @@ internal static unsafe class AutoMarketService
 
   /// <summary>Empty slots across Inventory1-4 (NOT crystals - the mover never targets that container).</summary>
   public static int CountFreeBagSlots()
+    => TryCountFreeBagSlots(out var free) ? free : 0;
+
+  /// <summary>
+  /// Exact free-slot count across all four loaded bag containers. False when the inventory manager
+  /// or any bag is unavailable, so automatic enrollment fails closed instead of seeing a partial
+  /// (too small) count and firing on a false shortage.
+  /// </summary>
+  public static bool TryCountFreeBagSlots(out int free)
   {
+    free = 0;
     var manager = InventoryManager.Instance();
-    if (manager == null) return 0;
-    var free = 0;
+    if (manager == null) return false;
     foreach (var type in PlayerBagTypes)
     {
       var container = manager->GetInventoryContainer(type);
-      if (container == null || !container->IsLoaded) continue;
+      if (container == null || !container->IsLoaded) return false;
       for (var i = 0; i < container->Size; i++)
       {
         var item = container->GetInventorySlot(i);
         if (item == null || item->ItemId == 0) free++;
       }
     }
-    return free;
+    return true;
+  }
+
+  /// <summary>
+  /// Add every marketable bag stack that is missing from the Auto-Market list, at item + quality
+  /// granularity. Protected items and existing (including disabled) entries are untouched. The
+  /// caller saves the configuration.
+  /// </summary>
+  public static int EnrollBagMarketableItems()
+  {
+    var stock = SnapshotStock();
+    var marketable = MarketableItemIds(stock);
+    var candidates = new List<AutoEnrollCandidate>();
+    foreach (var stack in stock)
+    {
+      if (stack.Origin == StockOrigin.Bags && marketable.Contains(stack.ItemId))
+        candidates.Add(new AutoEnrollCandidate(stack.ItemId, stack.HQ));
+    }
+    return AutoEnroll.EnrollMissing(Plugin.Configuration, candidates);
   }
 
   /// <summary>

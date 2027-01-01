@@ -19,13 +19,13 @@
     ],
     "RepoUrl": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN",
     "InternalName": "LazyMarketCompanion",
-    "AssemblyVersion": "0.2.8.33",
+    "AssemblyVersion": "0.2.8.34",
     "DalamudApiLevel": 15,
     "IconUrl": "https://raw.githubusercontent.com/CorbieKT/LazyMarketCompanion-zh-CN/main/assets/lazymarketcompanion-icon.png",
     "ImageUrls": [],
-    "Changelog": "v0.2.8.33 简体中文版\n- 基于官方 v0.2.8.33 汉化主要窗口、提示、聊天反馈与更新弹窗。\n- 功能逻辑、配置格式、命令与网络请求均未改动。",
-    "DownloadLinkInstall": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33-zh-CN/LazyMarketCompanion.zip",
-    "DownloadLinkUpdate": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33-zh-CN/LazyMarketCompanion.zip",
+    "Changelog": "v0.2.8.34 简体中文版\n- 新增自动上架保护名单：加入后移除该物品全部品质的条目，并阻止手动、批量及自动补入。\n- 新增背包空闲阈值：在 AutoRetainer 多角色模式完成该角色当轮雇员流程后，空闲栏位低于阈值时可上架物品自动补入清单。\n- 自动补入不会修改保护名单或已有条目，也不会直接上架、调价或出售物品。",
+    "DownloadLinkInstall": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.34-zh-CN/LazyMarketCompanion.zip",
+    "DownloadLinkUpdate": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.34-zh-CN/LazyMarketCompanion.zip",
     "AcceptsFeedback": false
   }
 ]

@@ -23,6 +23,11 @@ public sealed class AutoRetainerIPC : IDisposable
   private const string OnRetainerReadyForPostprocess = "AutoRetainer.OnRetainerReadyForPostprocess";
   private const string RequestRetainerPostProcess = "AutoRetainer.RequestPostprocess";
   private const string FinishRetainerPostprocessRequest = "AutoRetainer.FinishPostprocessRequest";
+  private const string OnCharacterAdditionalTask = "AutoRetainer.OnCharacterAdditionalTask";
+  private const string OnCharacterReadyForPostprocess = "AutoRetainer.OnCharacterReadyForPostprocess";
+  private const string RequestCharacterPostprocessName = "AutoRetainer.RequestCharacterPostprocess";
+  private const string FinishCharacterPostprocessRequest = "AutoRetainer.FinishCharacterPostprocessRequest";
+  private const string GetMultiModeEnabledName = "AutoRetainer.GetMultiModeEnabled";
   private const string GetSuppressedName = "AutoRetainer.GetSuppressed";
   private const string SetSuppressedName = "AutoRetainer.SetSuppressed";
 
@@ -37,14 +42,23 @@ public sealed class AutoRetainerIPC : IDisposable
   /// <summary>AR has handed the retainer to us and is waiting for <see cref="FinishRetainerPostProcess"/>.</summary>
   public event Action<string>? OnRetainerReadyToPostprocess;
 
+  /// <summary>AR asks whether any plugin wants this character-level postprocess (multi-character mode).</summary>
+  public event Action? OnCharacterPostprocessStep;
+
+  /// <summary>AR has handed the character postprocess to us and waits for <see cref="FinishCharacterPostprocess"/>.</summary>
+  public event Action? OnCharacterReadyToPostprocess;
+
   private readonly string _pluginName;
   private bool _finished = true;
+  private bool _characterFinished = true;
 
   private AutoRetainerIPC()
   {
     _pluginName = Svc.PluginInterface.InternalName;
     Svc.PluginInterface.GetIpcSubscriber<string, object>(OnRetainerAdditionalTask).Subscribe(OnAdditionalTask);
     Svc.PluginInterface.GetIpcSubscriber<string, string, object>(OnRetainerReadyForPostprocess).Subscribe(OnReadyForPostprocess);
+    Svc.PluginInterface.GetIpcSubscriber<object>(OnCharacterAdditionalTask).Subscribe(OnCharacterAdditionalTaskHandler);
+    Svc.PluginInterface.GetIpcSubscriber<string, object>(OnCharacterReadyForPostprocess).Subscribe(OnCharacterReadyForPostprocessHandler);
   }
 
   public static void Initialize()
@@ -65,14 +79,18 @@ public sealed class AutoRetainerIPC : IDisposable
     {
       Svc.PluginInterface.GetIpcSubscriber<string, object>(OnRetainerAdditionalTask).Unsubscribe(OnAdditionalTask);
       Svc.PluginInterface.GetIpcSubscriber<string, string, object>(OnRetainerReadyForPostprocess).Unsubscribe(OnReadyForPostprocess);
-      // Never leave AR blocked on us if we unload mid-postprocess.
-      if (!_finished)
-        FinishRetainerPostProcess();
+      Svc.PluginInterface.GetIpcSubscriber<object>(OnCharacterAdditionalTask).Unsubscribe(OnCharacterAdditionalTaskHandler);
+      Svc.PluginInterface.GetIpcSubscriber<string, object>(OnCharacterReadyForPostprocess).Unsubscribe(OnCharacterReadyForPostprocessHandler);
     }
     catch (Exception ex)
     {
       Svc.Log.Warning(ex, "[LMC] AutoRetainer IPC dispose");
     }
+    // Never leave AR blocked on us if we unload mid-postprocess.
+    try { if (!_finished) FinishRetainerPostProcess(); }
+    catch (Exception ex) { Svc.Log.Warning(ex, "[LMC] AutoRetainer retainer postprocess release"); }
+    try { if (!_characterFinished) FinishCharacterPostprocess(); }
+    catch (Exception ex) { Svc.Log.Warning(ex, "[LMC] AutoRetainer character postprocess release"); }
   }
 
   private void OnAdditionalTask(string retainer)
@@ -111,6 +129,55 @@ public sealed class AutoRetainerIPC : IDisposable
   }
 
   public bool PostprocessPending => !_finished;
+
+  private void OnCharacterAdditionalTaskHandler()
+  {
+    try { OnCharacterPostprocessStep?.Invoke(); }
+    catch (Exception ex) { Lalalazy.Telemetry.LalaTelemetry.Error("ar-ipc.character-postprocess-step", ex); }
+  }
+
+  private void OnCharacterReadyForPostprocessHandler(string plugin)
+  {
+    if (plugin != _pluginName)
+      return;
+
+    _characterFinished = false;
+    try { OnCharacterReadyToPostprocess?.Invoke(); }
+    catch (Exception ex)
+    {
+      Lalalazy.Telemetry.LalaTelemetry.Error("ar-ipc.character-ready-to-postprocess", ex, "releasing AutoRetainer");
+      FinishCharacterPostprocess();
+    }
+  }
+
+  /// <summary>Call only from inside <see cref="OnCharacterPostprocessStep"/>.</summary>
+  public void RequestCharacterPostprocess()
+  {
+    Svc.PluginInterface.GetIpcSubscriber<string, object>(RequestCharacterPostprocessName).InvokeAction(_pluginName);
+  }
+
+  /// <summary>Release AutoRetainer's character postprocess. Idempotent.</summary>
+  public void FinishCharacterPostprocess()
+  {
+    if (_characterFinished) return;
+    _characterFinished = true;
+    Svc.PluginInterface.GetIpcSubscriber<object>(FinishCharacterPostprocessRequest).InvokeAction();
+    Svc.Log.Information("[LMC] AutoRetainer character postprocess released");
+  }
+
+  public bool CharacterPostprocessPending => !_characterFinished;
+
+  /// <summary>AutoRetainer's multi-character mode is what fires the character-level postprocess.</summary>
+  public static bool IsMultiModeEnabled()
+  {
+    if (_instance == null) return false;
+    try { return Svc.PluginInterface.GetIpcSubscriber<bool>(GetMultiModeEnabledName).InvokeFunc(); }
+    catch (Exception ex)
+    {
+      Svc.Log.Debug(ex, "[LMC] AutoRetainer GetMultiModeEnabled");
+      return false;
+    }
+  }
 
   // ----- Suppress (inherited from Dagobert; keeps AR idle while a manual sweep drives the retainer UI) -----
 

@@ -42,6 +42,11 @@ public sealed class ConfigWindow : Window
   private string _lastSearch = string.Empty;
   private bool _searchHq;
 
+  // Protected items search (window state only; protection itself is saved in Configuration).
+  private string _protectSearch = string.Empty;
+  private string _protectLastSearch = string.Empty;
+  private List<(uint Id, string Name, bool CanHq)> _protectSearchResults = [];
+
   // Auto-Market entries list: search box + quick filters (0.2.8.29). Window state only - never saved, and
   // OnClose resets it, so the list opens unfiltered. The view caches the filtered rows (see
   // AutoMarketEntriesFilter.View): names are resolved and rows sorted when a filter or the list changes,
@@ -287,6 +292,16 @@ public sealed class ConfigWindow : Window
 
       var msgs = c.ShowAutoMarketMessages;
       if (MarketChrome.Toggle("聊天栏消息", ref msgs)) { c.ShowAutoMarketMessages = msgs; c.Save(); }
+
+      var enrollThreshold = c.AutoEnrollBagFreeThreshold;
+      if (IntField("背包空闲时自动加入", "##enrollThreshold", ref enrollThreshold))
+      {
+        c.AutoEnrollBagFreeThreshold = Math.Clamp(enrollThreshold, 0, 140);
+        c.Save();
+      }
+      Tip("0 = 关闭。AutoRetainer 多角色模式完成该角色的雇员流程后，如果四个背包的空闲格数低于此值，"
+          + "会把背包中尚未列入的可上架物品自动加入自动上架清单（物品与品质分别作为条目）。\n"
+          + "已在清单中的条目（包括已停用的）和保护名单中的物品不会被改动；本功能不会直接上架、调价或出售物品。");
     });
 
     MarketChrome.Card("stock", () =>
@@ -367,6 +382,7 @@ public sealed class ConfigWindow : Window
 
     MarketChrome.Card("category_routing", () => DrawCategoryRouting(c));
     MarketChrome.Card("quarantined_moves", DrawQuarantinedMoves);
+    MarketChrome.Card("protected_items", () => DrawProtectedItemsCard(c));
     MarketChrome.Card("add_item", () => DrawAddItem(c));
 
     if (c.AutoMarketItems.Count == 0)
@@ -458,7 +474,7 @@ public sealed class ConfigWindow : Window
       new MarketChrome.Stat("未加入", counts.NotListed.ToString(), "可添加的可上架分组"),
       new MarketChrome.Stat("已排除", counts.Excluded.ToString(), "不参与分类分配的条目"));
 
-    var bulk = AutoMarketPanelModel.PlanSettingsBulk(all, c.AutoMarketPanelStatus, c.AutoMarketPanelCategory);
+    var bulk = AutoMarketPanelModel.PlanSettingsBulk(all, c.AutoMarketPanelStatus, c.AutoMarketPanelCategory, c.AutoMarketProtectedItemIds);
     _panelBulk = bulk;
     var narrowed = AutoMarketPanelModel.ResolveVisibleStatus(c.AutoMarketPanelStatus) != AutoMarketPanelModel.StatusFilter.All || shownCategory != 0;
     var addLabel = narrowed ? $"添加当前显示的全部（{bulk.Adds.Count}）" : $"添加背包中全部可上架堆叠（{bulk.Adds.Count}）";
@@ -499,7 +515,11 @@ public sealed class ConfigWindow : Window
       {
         case 1:
           foreach (var (id, hq) in bulk.Adds)
-            c.GetOrAddAutoMarketItem(id, hq);
+          {
+            // The plan is one frame old; a context-menu protection may have arrived since.
+            if (!c.IsAutoMarketProtected(id))
+              c.GetOrAddAutoMarketItem(id, hq);
+          }
           c.Save();
           ImGui.CloseCurrentPopup();
           break;
@@ -536,19 +556,100 @@ public sealed class ConfigWindow : Window
     }
   }
 
+  private void DrawProtectedItemsCard(Configuration c)
+  {
+    var protectedIds = c.AutoMarketProtectedItemIds;
+    MarketChrome.CardHeader("自动上架保护名单",
+      "名单中的物品永远不会被自动上架。加入保护会同时移除该物品所有品质的现有条目。",
+      $"{protectedIds.Count} 项受保护");
+
+    ImGui.SetNextItemWidth(MarketChrome.Avail());
+    ImGui.InputTextWithHint("##protectSearch", "搜索可上架物品并加入保护名单", ref _protectSearch, 64);
+    MarketChrome.RowsDone();
+    if (_protectSearch != _protectLastSearch)
+    {
+      _protectLastSearch = _protectSearch;
+      _protectSearchResults = _protectSearch.Length >= 2
+        ? SearchItems(_protectSearch).Where(x => !c.IsAutoMarketProtected(x.Id)).ToList()
+        : [];
+    }
+
+    if (_protectSearchResults.Count > 0)
+    {
+      const float rowH = 32f;
+      var shown = Math.Min(6, _protectSearchResults.Count);
+      ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.ShellBar);
+      ImGui.PushStyleColor(ImGuiCol.Border, Theme.SurfaceBorder);
+      ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 8));
+      ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(0, 0));
+      ImGui.PushStyleVar(ImGuiStyleVar.SelectableTextAlign, new Vector2(0, 0.5f));
+      var open = ImGui.BeginChild("##protectSearchResults", new Vector2(MarketChrome.Avail(), (shown * rowH) + 24), true);
+      ImGui.PopStyleVar(3);
+      ImGui.PopStyleColor(2);
+      if (open)
+      {
+        foreach (var (id, name, _) in _protectSearchResults)
+        {
+          var rowLabel = MarketChrome.FitTextKeepSuffix(name, "  [加入保护]", ImGui.GetContentRegionAvail().X - 24f);
+          if (!ImGui.Selectable($"{rowLabel}##protect{id}", false, ImGuiSelectableFlags.None, new Vector2(0, rowH)))
+            continue;
+
+          c.ProtectAutoMarketItem(id);
+          c.Save();
+          _protectSearch = string.Empty;
+          _protectLastSearch = string.Empty;
+          _protectSearchResults = [];
+          break;
+        }
+      }
+      ImGui.EndChild();
+    }
+
+    if (protectedIds.Count == 0)
+    {
+      MarketChrome.Secondary("保护名单为空。可在上方搜索，或在背包中右键物品选择“加入自动上架保护名单”。");
+      return;
+    }
+
+    uint unprotectId = 0;
+    var width = MarketChrome.Avail();
+    var buttonW = MathF.Max(88, MarketChrome.ButtonWidth("取消保护"));
+    foreach (var itemId in protectedIds.ToList())
+    {
+      ImGui.PushID($"protectitem{itemId}");
+      var name = ItemNameResolver.GetItemName(itemId);
+      var label = MarketChrome.FitTextKeepSuffix(name, "", MathF.Max(1, width - buttonW - 12f));
+      ImGui.AlignTextToFramePadding();
+      ImGui.TextUnformatted(label);
+      if (ImGui.IsItemHovered())
+        ImGui.SetTooltip($"{name}\n物品 ID：{itemId}");
+      ImGui.SameLine(width - buttonW);
+      if (ImGui.Button("取消保护", new Vector2(buttonW, MarketChrome.Control)))
+        unprotectId = itemId;
+      ImGui.PopID();
+    }
+    if (unprotectId != 0)
+    {
+      c.UnprotectAutoMarketItem(unprotectId);
+      c.Save();
+    }
+  }
+
   private void DrawAddItem(Configuration c)
   {
-    MarketChrome.CardHeader("添加物品", "搜索可上架物品表，或使用库存物品的右键菜单。");
+    MarketChrome.CardHeader("添加物品", "搜索可上架物品表，或使用库存物品的右键菜单。保护名单中的物品不会出现在这里。");
     ImGui.SetNextItemWidth(MarketChrome.Avail());
     ImGui.InputTextWithHint("##search", "输入物品名称（或在背包中右键物品）", ref _search, 64);
     MarketChrome.RowsDone();
     MarketChrome.Toggle("HQ（高品质）##addhq", ref _searchHq);
     Tip("添加 HQ 版本。HQ 与 NQ 是彼此独立的条目。");
 
-    if (_search != _lastSearch)
+    if (_search != _lastSearch || _searchResults.Any(x => c.IsAutoMarketProtected(x.Id)))
     {
       _lastSearch = _search;
-      _searchResults = _search.Length >= 2 ? SearchItems(_search) : [];
+      _searchResults = _search.Length >= 2
+        ? SearchItems(_search).Where(x => !c.IsAutoMarketProtected(x.Id)).ToList()
+        : [];
     }
 
     if (_searchResults.Count == 0)

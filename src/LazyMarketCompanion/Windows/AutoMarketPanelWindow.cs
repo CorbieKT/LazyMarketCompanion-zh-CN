@@ -281,7 +281,7 @@ internal sealed unsafe class AutoMarketPanelWindow : Window, IDisposable
   private static void DrawBagRow(Configuration c, AutoMarketPanelModel.Row row)
   {
     const float pad = 12f;
-    var entry = row.Kind == AutoMarketPanelModel.RowKind.OnList ? c.GetAutoMarketItem(row.ItemId, row.Hq) : null;
+    var entry = !row.Protected && row.Kind == AutoMarketPanelModel.RowKind.OnList ? c.GetAutoMarketItem(row.ItemId, row.Hq) : null;
     var onList = entry != null;
     var pos = ImGui.GetCursorScreenPos();
     var width = MarketChrome.Avail();
@@ -319,19 +319,21 @@ internal sealed unsafe class AutoMarketPanelWindow : Window, IDisposable
 
     // line 2: status and quantity on the left, Add / Remove on the right
     y += nameH + 6;
-    var (statusText, statusState) = row.Kind switch
+    var (statusText, statusState) = row.Protected ? ("已保护", UiState.Idle) : row.Kind switch
     {
       AutoMarketPanelModel.RowKind.OnList when row.EntryEnabled => ("就绪", UiState.Ready),
       AutoMarketPanelModel.RowKind.OnList => ("已停用", UiState.Idle),
       AutoMarketPanelModel.RowKind.NotListed => ("未加入", UiState.Empty),
       _ => ("不可上架", UiState.Idle),
     };
-    var statusColor = row.Kind is AutoMarketPanelModel.RowKind.OnList or AutoMarketPanelModel.RowKind.NotListed ? Copy.MarkColor(statusState) : Theme.TextSecondary;
+    var statusColor = !row.Protected && row.Kind is AutoMarketPanelModel.RowKind.OnList or AutoMarketPanelModel.RowKind.NotListed
+      ? Copy.MarkColor(statusState)
+      : Theme.TextSecondary;
     var textY = y + ((line - sub) / 2f);
     MarketChrome.DrawText(draw, new Vector2(x, textY), statusText, statusColor, Theme.SecondaryScale);
     var qtyX = x + MarketChrome.TextWidth(statusText, Theme.SecondaryScale) + 8;
     MarketChrome.DrawText(draw, new Vector2(qtyX, textY), $"· 背包中 {row.Quantity} 个", Theme.TextSecondary, Theme.SecondaryScale);
-    var buttonLabel = row.Kind == AutoMarketPanelModel.RowKind.NotListed ? "添加" : row.Kind == AutoMarketPanelModel.RowKind.OnList ? "移除" : null;
+    var buttonLabel = row.Protected ? null : row.Kind == AutoMarketPanelModel.RowKind.NotListed ? "添加" : row.Kind == AutoMarketPanelModel.RowKind.OnList ? "移除" : null;
     if (buttonLabel is not null)
     {
       var buttonW = MathF.Max(72, MarketChrome.ButtonWidth(buttonLabel));

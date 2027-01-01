@@ -9,6 +9,7 @@ using ECommons;
 using Lala.UiRender;
 using Lalalazy.Telemetry;
 using LazyMarketCompanion;
+using LazyMarketCompanion.AutoMarket;
 using LazyMarketCompanion.Inventory;
 using LazyMarketCompanion.Windows;
 
@@ -69,6 +70,8 @@ internal static class Program
       Console.WriteLine("Custom close control: a real press and release on the shell bar's close button closed the config window.");
       VerifyOverlayClearsCloseButton();
       Console.WriteLine("Retainer overlay (issue #12): on every frame of running/idle switches the overlay stayed left of the window's close button and never took the hover over it.");
+      VerifyAutoMarketProtectionAndAutoEnroll();
+      Console.WriteLine("Auto-Market protection and auto-enroll: protection removes every quality, blocks every add path, and threshold enrollment keeps protected/existing entries.");
       return 0;
     }
     catch (Exception ex)
@@ -83,6 +86,76 @@ internal static class Program
   }
 
   private static readonly CollectingSink HarnessSink = new();
+
+  private static void VerifyAutoMarketProtectionAndAutoEnroll()
+  {
+    void Expect(bool condition, string message)
+    {
+      if (!condition)
+        throw new InvalidOperationException("Auto-Market protection/auto-enroll check failed: " + message);
+    }
+
+    // Protection is item-level (both qualities), removes matching list entries, and blocks adds.
+    var cfg = new Configuration();
+    cfg.GetOrAddAutoMarketItem(5111, false);
+    cfg.GetOrAddAutoMarketItem(5111, true);
+    cfg.GetOrAddAutoMarketItem(5114, false);
+    Expect(cfg.ProtectAutoMarketItem(5111) == 2, "protection removes HQ and NQ entries");
+    Expect(cfg.IsAutoMarketProtected(5111), "item is protected");
+    Expect(cfg.GetAutoMarketItem(5111, false) == null && cfg.GetAutoMarketItem(5111, true) == null, "both qualities left the list");
+    Expect(cfg.GetAutoMarketItem(5114, false) != null, "other items stay");
+    var blocked = false;
+    try { cfg.GetOrAddAutoMarketItem(5111, false); }
+    catch (InvalidOperationException) { blocked = true; }
+    Expect(blocked, "protected item cannot be added");
+    Expect(cfg.UnprotectAutoMarketItem(5111), "unprotect succeeds");
+    cfg.GetOrAddAutoMarketItem(5111, false);
+    Expect(cfg.GetAutoMarketItem(5111, false) != null, "unprotected item can be added again");
+
+    // The threshold is exclusive (free < threshold), and unavailable bags never trigger.
+    Expect(AutoEnroll.ShouldEnroll(true, true, 9, 10), "9 free is below threshold 10");
+    Expect(!AutoEnroll.ShouldEnroll(true, true, 10, 10), "10 free is not below threshold 10");
+    Expect(!AutoEnroll.ShouldEnroll(true, true, 9, 0), "0 disables");
+    Expect(!AutoEnroll.ShouldEnroll(false, true, 9, 10), "Auto-Market off disables");
+    Expect(!AutoEnroll.ShouldEnroll(true, false, 9, 10), "non-multi-character mode disables");
+    Expect(!AutoEnroll.ShouldEnroll(true, true, -1, 10), "failed bag read disables");
+
+    // Enrollment adds only missing unprotected (item + quality) entries and preserves disabled ones.
+    var enroll = new Configuration();
+    enroll.ProtectAutoMarketItem(5111);
+    enroll.GetOrAddAutoMarketItem(5114, false).Enabled = false;
+    var added = AutoEnroll.EnrollMissing(enroll,
+    [
+      new AutoEnrollCandidate(5111, false),
+      new AutoEnrollCandidate(5114, false),
+      new AutoEnrollCandidate(5114, true),
+      new AutoEnrollCandidate(44024, false),
+      new AutoEnrollCandidate(44024, false),
+    ]);
+    Expect(added == 2, "only 5114 HQ and 44024 NQ are new");
+    Expect(enroll.GetAutoMarketItem(5111, false) == null, "protected item is not enrolled");
+    Expect(enroll.GetAutoMarketItem(5114, false) is { Enabled: false }, "existing disabled entry stays disabled");
+    Expect(enroll.GetAutoMarketItem(5114, true) != null && enroll.GetAutoMarketItem(44024, false) != null, "missing quality and item are added");
+
+    // Panel rows mark protected items and bulk add skips them while still removing stale entries.
+    var rows = AutoMarketPanelModel.Build(
+      [
+        new AutoMarketPanelModel.StackInput(0, 0, 5111, false, 1),
+        new AutoMarketPanelModel.StackInput(0, 1, 5114, false, 1),
+        new AutoMarketPanelModel.StackInput(0, 2, 44024, false, 1),
+        new AutoMarketPanelModel.StackInput(0, 3, 5114, true, 1),
+      ],
+      [
+        new AutoMarketPanelModel.EntryInput(5114, false, true, false, 0, 0),
+        new AutoMarketPanelModel.EntryInput(5114, true, true, false, 0, 0),
+      ],
+      id => $"item {id}", _ => 1, _ => true, [5111]);
+    var protectedRow = rows.Single(r => r.ItemId == 5111);
+    Expect(protectedRow.Protected && protectedRow.Kind == AutoMarketPanelModel.RowKind.NotListed, "protected row is marked and not addable");
+    var plan = AutoMarketPanelModel.PlanSettingsBulk(rows, AutoMarketPanelModel.StatusFilter.All, 0, [5111]);
+    Expect(plan.Adds.Count == 1 && plan.Adds[0] == (44024, false), "bulk add skips protected and already listed rows");
+    Expect(plan.Removes.Count == 2 && plan.Removes.All(r => r.ItemId == 5114), "bulk remove still clears existing entries");
+  }
 
   private sealed class CollectingSink : ITelemetrySink
   {

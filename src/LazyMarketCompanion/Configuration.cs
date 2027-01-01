@@ -214,6 +214,12 @@ public sealed class Configuration : IPluginConfiguration
 
   public List<AutoMarketItem> AutoMarketItems { get; set; } = [];
 
+  /// <summary>物品级保护名单：清单中的物品 ID 永远不会被自动上架（与品质无关）。</summary>
+  public List<uint> AutoMarketProtectedItemIds { get; set; } = [];
+
+  /// <summary>背包空闲格低于此值时，在 AutoRetainer 多角色流程中自动把背包内可上架物品加入清单。0 = 关闭。</summary>
+  public int AutoEnrollBagFreeThreshold { get; set; } = 0;
+
   /// <summary>Master switch. Off = the Auto Market button and the AutoRetainer hook both do nothing.</summary>
   public bool AutoMarketEnabled { get; set; } = true;
 
@@ -465,8 +471,23 @@ public sealed class Configuration : IPluginConfiguration
     return AutoMarketItems.FirstOrDefault(x => x.ItemId == itemId && x.HQ == hq);
   }
 
+  public bool IsAutoMarketProtected(uint itemId) => AutoMarketProtectedItemIds.Contains(itemId);
+
+  /// <summary>加入保护名单，并移除该物品所有品质的自动上架条目。返回移除的条目数。</summary>
+  public int ProtectAutoMarketItem(uint itemId)
+  {
+    if (!AutoMarketProtectedItemIds.Contains(itemId))
+      AutoMarketProtectedItemIds.Add(itemId);
+    return AutoMarketItems.RemoveAll(x => x.ItemId == itemId);
+  }
+
+  /// <summary>取消保护。不会自动把物品重新加入自动上架清单。</summary>
+  public bool UnprotectAutoMarketItem(uint itemId) => AutoMarketProtectedItemIds.Remove(itemId);
+
   public AutoMarketItem GetOrAddAutoMarketItem(uint itemId, bool hq)
   {
+    if (IsAutoMarketProtected(itemId))
+      throw new InvalidOperationException($"Item {itemId} is protected from Auto-Market.");
     var entry = GetAutoMarketItem(itemId, hq);
     if (entry != null)
       return entry;

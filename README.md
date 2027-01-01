@@ -1,6 +1,6 @@
 # Lazy Market Companion 简体中文版
 
-非官方简体中文汉化，基于 [dajoey/lalalazy](https://github.com/dajoey/lalalazy) 的 **Lazy Market Companion v0.2.8.33**（Dalamud API 15）。
+非官方简体中文汉化，基于 [dajoey/lalalazy](https://github.com/dajoey/lalalazy) 的 **Lazy Market Companion v0.2.8.33**（Dalamud API 15），当前汉化版为 **v0.2.8.34**，包含下列本地新增功能。
 
 这个仓库同时是一个 **Dalamud 自定义插件仓库**，可以直接把下面的地址添加进 XIVLauncher / Dalamud 的插件安装器。
 
@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/CorbieKT/LazyMarketCompanion-zh-CN/main/plugin
 
 ### 方式一：通过自定义插件仓库
 
-如果你之前安装过官方原版 **Lazy Market Companion**，请先在 `/xlplugins` 中卸载原版后再安装本仓库的汉化版。原版与汉化版的 `InternalName` 同为 `LazyMarketCompanion`、版本号同为 `0.2.8.33`，只取消启用仍可能保留原版的安装记录；两者不应同时启用。
+如果之前安装过官方原版 **Lazy Market Companion**，请先在 `/xlplugins` 中卸载原版后再安装本仓库的汉化版。原版与汉化版的 `InternalName` 同为 `LazyMarketCompanion`，但版本与 `RepoUrl` 不同；两者不应同时启用。
 
 1. 在游戏内打开 `/xlplugins`，确认已卸载官方原版。
 2. 打开插件安装器的设置，找到“自定义插件仓库 / Custom Plugin Repositories”（不同 Dalamud 版本译名可能略有不同）。
@@ -54,7 +54,14 @@ https://raw.githubusercontent.com/CorbieKT/LazyMarketCompanion-zh-CN/main/plugin
 - 更新日志的旧版本正文（最新版本块顶部有中文汉化说明）
 - 插件日志中的英文诊断行（方便按上游关键字搜索排错）
 
-汉化不改变功能逻辑、默认设置、存档格式、`/lmc` 命令与网络请求。
+汉化沿用原版的功能逻辑、默认设置、存档格式、`/lmc` 命令与网络请求；本仓库在 v0.2.8.34 中新增的本地功能见下一节。
+
+## 本仓库新增功能（v0.2.8.34）
+
+- **自动上架保护名单**：在主窗口的自动上架页搜索并加入保护，或在背包物品右键菜单加入、取消保护。保护按物品 ID 生效，与品质无关；加入时会移除该物品全部品质的自动上架条目，之后的单条添加、批量添加和自动补入都会跳过该物品。取消保护不会自动把物品重新加入清单。
+- **背包空闲时自动加入**：在主窗口自动上架页设置“背包空闲时自动加入”阈值（0 为关闭，默认关闭，上限 140）。开启自动上架并处于 AutoRetainer 多角色模式时，若四个背包的空闲栏位低于阈值，在 AutoRetainer 完成该角色当轮所有雇员的收取与重新派遣后的角色后处理阶段，会把背包中尚未列入的可上架物品按物品与品质自动补入自动上架清单。保护名单和已有条目（包括已停用的条目）保持不变。
+
+自动补入只修改自动上架清单，不直接上架、调价或出售物品；后续由原有自动上架流程处理。
 
 ## 仓库结构
 
@@ -118,14 +125,14 @@ dotnet run --project tests\LazyMarketCompanion.UiHarness -c Release -- --game --
 ## 维护与发布流程
 
 1. 修改 `src/LazyMarketCompanion/` 或 `src/Shared/` 下的源码。
-2. 同步更新版本（本轮为 `0.2.8.33`）：
+2. 同步更新版本（当前为 `0.2.8.34`）：
    - `src/LazyMarketCompanion/LazyMarketCompanion.csproj` 的 `Version`、`AssemblyVersion`、`FileVersion`
    - `src/LazyMarketCompanion/LazyMarketCompanion.json` 的 `AssemblyVersion`
    - `pluginmaster.json` 的 `AssemblyVersion`、`Changelog`、`DownloadLinkInstall`、`DownloadLinkUpdate`
    - `src/LazyMarketCompanion/CHANGELOG.md` 最新版本块
 3. 运行 `.\build.ps1`，确认生成 `dist\LazyMarketCompanion.zip`。
 4. 提交并推送到 `main`。
-5. 在 GitHub 的 **Releases** 新建 tag，例如 `v0.2.8.33-zh-CN`（必须与 `pluginmaster.json` 里的下载链接一致；当前首发版本使用该 tag）。
+5. 在 GitHub 的 **Releases** 新建 tag，例如 `v0.2.8.34-zh-CN`（必须与 `pluginmaster.json` 里的下载链接一致）。
 6. 把 `dist\LazyMarketCompanion.zip` 作为该 Release 的资产上传，文件名必须是 `LazyMarketCompanion.zip`。
 7. 用浏览器打开 `pluginmaster.json` 的 raw 地址，确认新版本号与下载链接已经生效。
 
@@ -135,7 +142,7 @@ dotnet run --project tests\LazyMarketCompanion.UiHarness -c Release -- --game --
 https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v<版本或发布标签>/LazyMarketCompanion.zip
 ```
 
-> 版本号必须大于等于上一次发布，否则 Dalamud 不会提示更新。首次汉化版沿用官方 `0.2.8.33`；之后发布新的汉化修正时，建议提升到更高的补丁号或修订号。
+> 版本号必须高于上一次发布，否则 Dalamud 不会提示更新。首次汉化版沿用官方 `0.2.8.33`；v0.2.8.34 起每次发布新功能或修正时提升补丁号。
 
 ## 从上游更新源码
 

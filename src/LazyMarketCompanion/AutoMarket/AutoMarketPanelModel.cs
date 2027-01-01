@@ -56,7 +56,8 @@ public static class AutoMarketPanelModel
     bool Excluded,
     bool EntryEnabled,
     int StackSize,
-    int KeepInBags);
+    int KeepInBags,
+    bool Protected = false);
 
   public enum StatusFilter
   {
@@ -193,7 +194,8 @@ public static class AutoMarketPanelModel
     IReadOnlyList<EntryInput> entries,
     Func<uint, string> nameOf,
     Func<uint, uint> categoryIdOf,
-    Func<uint, bool> isMarketable)
+    Func<uint, bool> isMarketable,
+    IReadOnlyCollection<uint>? protectedIds = null)
   {
     var grouped = new Dictionary<(uint ItemId, bool Hq), (int Quantity, int Stacks)>();
     foreach (var s in stacks)
@@ -209,7 +211,13 @@ public static class AutoMarketPanelModel
     {
       var entry = FindEntry(entries, itemId, hq);
       var marketable = isMarketable(itemId);
-      var kind = entry != null
+      var isProtected = protectedIds != null && protectedIds.Contains(itemId);
+      // A protected item is never listable: hide any stale entry and grade it as "not listed" so
+      // the panel can say "protected" instead of offering an Add button.
+      var activeEntry = isProtected ? null : entry;
+      var kind = isProtected && marketable
+        ? RowKind.NotListed
+        : activeEntry != null
         ? RowKind.OnList
         : marketable ? RowKind.NotListed : RowKind.NotMarketable;
       rows.Add(new Row(
@@ -218,10 +226,11 @@ public static class AutoMarketPanelModel
         categoryIdOf(itemId),
         quantity, stackCount,
         kind,
-        entry?.ExcludeFromRouting ?? false,
-        entry?.Enabled ?? false,
-        entry?.StackSize ?? 0,
-        entry?.KeepInBags ?? 0));
+        activeEntry?.ExcludeFromRouting ?? false,
+        activeEntry?.Enabled ?? false,
+        activeEntry?.StackSize ?? 0,
+        activeEntry?.KeepInBags ?? 0,
+        isProtected));
     }
 
     Sort(rows, entries);
@@ -263,8 +272,9 @@ public static class AutoMarketPanelModel
   /// rows the panel lists for the saved filters (<see cref="PanelRows"/>), computed before anything
   /// changes - the confirmation dialogs show these counts.
   /// </summary>
-  public static BulkPlan PlanSettingsBulk(IReadOnlyList<Row> all, StatusFilter savedStatus, uint savedCategory)
-    => PlanBulk(PanelRows(all, savedStatus, savedCategory));
+  public static BulkPlan PlanSettingsBulk(IReadOnlyList<Row> all, StatusFilter savedStatus, uint savedCategory,
+    IReadOnlyCollection<uint>? protectedIds = null)
+    => PlanBulk(PanelRows(all, savedStatus, savedCategory), protectedIds);
 
   /// <summary>Rows by status over EVERY grouped stack, before any filter.</summary>
   public static Counts Count(IReadOnlyList<Row> allRows)
@@ -299,14 +309,17 @@ public static class AutoMarketPanelModel
   /// panel is showing: adds for every visible not-listed row, removals for every visible on-list
   /// row. The confirmation dialog shows <see cref="BulkPlan.Adds"/> / <see cref="BulkPlan.Removes"/>.
   /// </summary>
-  public static BulkPlan PlanBulk(IReadOnlyList<Row> visibleRows)
+  public static BulkPlan PlanBulk(IReadOnlyList<Row> visibleRows, IReadOnlyCollection<uint>? protectedIds = null)
   {
     var adds = new List<(uint ItemId, bool Hq)>();
     var removes = new List<(uint ItemId, bool Hq)>();
     foreach (var row in visibleRows)
     {
       if (row.Kind == RowKind.NotListed)
-        adds.Add((row.ItemId, row.Hq));
+      {
+        if (!row.Protected && (protectedIds == null || !protectedIds.Contains(row.ItemId)))
+          adds.Add((row.ItemId, row.Hq));
+      }
       else if (row.Kind == RowKind.OnList)
         removes.Add((row.ItemId, row.Hq));
     }

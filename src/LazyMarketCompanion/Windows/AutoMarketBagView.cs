@@ -27,7 +27,8 @@ internal static class AutoMarketBagView
     foreach (var e in c.AutoMarketItems)
       entries.Add(new AutoMarketPanelModel.EntryInput(e.ItemId, e.HQ, e.Enabled, e.ExcludeFromCategoryRouting, e.StackSize, e.KeepInBags));
 
-    return AutoMarketPanelModel.Build(stacks, entries, ItemNameResolver.GetItemName, ItemNameResolver.SearchCategoryId, IsMarketable);
+    return AutoMarketPanelModel.Build(stacks, entries, ItemNameResolver.GetItemName, ItemNameResolver.SearchCategoryId,
+      IsMarketable, c.AutoMarketProtectedItemIds);
   }
 
   /// <summary>The same marketability test the bag markers use, cached per item id per session.</summary>
