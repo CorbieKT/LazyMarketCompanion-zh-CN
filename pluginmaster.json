@@ -24,8 +24,8 @@
     "IconUrl": "https://raw.githubusercontent.com/CorbieKT/LazyMarketCompanion-zh-CN/main/assets/lazymarketcompanion-icon.png",
     "ImageUrls": [],
     "Changelog": "v0.2.8.33 简体中文版\n- 基于官方 v0.2.8.33 汉化主要窗口、提示、聊天反馈与更新弹窗。\n- 功能逻辑、配置格式、命令与网络请求均未改动。",
-    "DownloadLinkInstall": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33/LazyMarketCompanion.zip",
-    "DownloadLinkUpdate": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33/LazyMarketCompanion.zip",
+    "DownloadLinkInstall": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33-zh-CN/LazyMarketCompanion.zip",
+    "DownloadLinkUpdate": "https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v0.2.8.33-zh-CN/LazyMarketCompanion.zip",
     "AcceptsFeedback": false
   }
 ]

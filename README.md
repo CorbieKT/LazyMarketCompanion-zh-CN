@@ -125,14 +125,14 @@ dotnet run --project tests\LazyMarketCompanion.UiHarness -c Release -- --game --
    - `src/LazyMarketCompanion/CHANGELOG.md` 最新版本块
 3. 运行 `.\build.ps1`，确认生成 `dist\LazyMarketCompanion.zip`。
 4. 提交并推送到 `main`。
-5. 在 GitHub 的 **Releases** 新建 tag，例如 `v0.2.8.33`（与 `pluginmaster.json` 里的下载链接一致）。
+5. 在 GitHub 的 **Releases** 新建 tag，例如 `v0.2.8.33-zh-CN`（必须与 `pluginmaster.json` 里的下载链接一致；当前首发版本使用该 tag）。
 6. 把 `dist\LazyMarketCompanion.zip` 作为该 Release 的资产上传，文件名必须是 `LazyMarketCompanion.zip`。
 7. 用浏览器打开 `pluginmaster.json` 的 raw 地址，确认新版本号与下载链接已经生效。
 
 `DownloadLinkInstall` / `DownloadLinkUpdate` 的格式：
 
 ```text
-https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v<版本>/LazyMarketCompanion.zip
+https://github.com/CorbieKT/LazyMarketCompanion-zh-CN/releases/download/v<版本或发布标签>/LazyMarketCompanion.zip
 ```
 
 > 版本号必须大于等于上一次发布，否则 Dalamud 不会提示更新。首次汉化版沿用官方 `0.2.8.33`；之后发布新的汉化修正时，建议提升到更高的补丁号或修订号。
